@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+celery
+redis
+sqlalchemy
+psycopg2-binary
+boto3
+python-dotenv
+alembic
+jinja2
+httpx
+pydantic
+email-validator
+pytest

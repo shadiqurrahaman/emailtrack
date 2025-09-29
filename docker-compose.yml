@@ -1,0 +1,84 @@
+
+services:
+  localstack:
+    image: localstack/localstack:3.7
+    container_name: localstack
+    ports:
+      - "4566:4566"   # LocalStack Gateway
+      - "4571:4571"
+    environment:
+      - SERVICES=ses,sns,sqs
+      - DEBUG=1
+      - DATA_DIR=/tmp/localstack/data
+    volumes:
+      - "./localstack:/var/lib/localstack"
+      - "/var/run/docker.sock:/var/run/docker.sock"
+
+  postgres:
+    image: postgres:15
+    container_name: postgres
+    environment:
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: apppass
+      POSTGRES_DB: appdb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7
+    container_name: redis
+    ports:
+      - "6379:6379"
+
+  mailhog:
+    image: mailhog/mailhog
+    container_name: mailhog
+    ports:
+      - "8025:8025"   # Web UI: http://localhost:8025
+      - "1025:1025"   # SMTP port
+
+  app:
+    build: ./app   # তোমার FastAPI প্রজেক্ট এখানে থাকবে
+    container_name: fastapi_app
+    depends_on:
+      - postgres
+      - redis
+      - localstack
+    environment:
+      DATABASE_URL: postgres://appuser:apppass@postgres:5432/appdb
+      REDIS_URL: redis://redis:6379/0
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      LOCALSTACK_ENDPOINT: http://localstack:4566
+      MAILHOG_SMTP: mailhog:1025
+      HMAC_SECRET: supersecret
+    ports:
+      - "8000:8000"   # FastAPI -> http://localhost:8000
+    volumes:
+      - ./app:/app
+
+  worker:
+    build: ./app
+    container_name: celery_worker
+    command: celery -A worker worker --loglevel=info
+    depends_on:
+      - app
+      - redis
+      - postgres
+    environment:
+      DATABASE_URL: postgres://appuser:apppass@postgres:5432/appdb
+      REDIS_URL: redis://redis:6379/0
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      LOCALSTACK_ENDPOINT: http://localstack:4566
+      MAILHOG_SMTP: mailhog:1025
+      HMAC_SECRET: supersecret
+    volumes:
+      - ./app:/app
+
+volumes:
+  postgres_data:
